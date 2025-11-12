@@ -13,7 +13,8 @@ interface Props {
 
 const AuthForm: React.FC<Props> = ({ mode = "login", onSubmit }) => {
   const [form, setForm] = useState({
-    fullName: "",
+    firstName: "",
+    lastName: "",
     phone: "",
     email: "",
     password: "",
@@ -34,7 +35,8 @@ const AuthForm: React.FC<Props> = ({ mode = "login", onSubmit }) => {
     if (!form.password) nextErrors.password = "Password is required";
 
     if (mode === "register") {
-      if (!form.fullName) nextErrors.fullName = "Full name is required";
+      if (!form.firstName) nextErrors.firstName = "First name is required";
+      if (!form.lastName) nextErrors.lastName = "Last name is required";
       if (!form.phone) nextErrors.phone = "Phone number is required";
       if (!form.confirmPassword)
         nextErrors.confirmPassword = "Confirm your password";
@@ -60,7 +62,8 @@ const AuthForm: React.FC<Props> = ({ mode = "login", onSubmit }) => {
     };
 
     if (mode === "register") {
-      payload.fullName = form.fullName;
+      payload.firstName = form.firstName;
+      payload.lastName = form.lastName;
       payload.phone = form.phone;
       payload.confirmPassword = form.confirmPassword;
     }
@@ -89,18 +92,34 @@ const AuthForm: React.FC<Props> = ({ mode = "login", onSubmit }) => {
         noValidate
       >
         {mode === "register" && (
-          <div style={{ marginBottom: 12 }}>
-            <label className="block text-sm font-medium text-foreground mb-2">Full Name</label>
-            <Input
-              name="fullName"
-              value={form.fullName}
-              onChange={handleChange}
-              placeholder="Your full name"
-              className="w-full"
-            />
-            {errors.fullName && (
-              <div style={{ color: "red" }}>{errors.fullName}</div>
-            )}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-2">First Name</label>
+              <Input
+                name="firstName"
+                value={form.firstName}
+                onChange={handleChange}
+                placeholder="First name"
+                className="w-full"
+              />
+              {errors.firstName && (
+                <div style={{ color: "red" }}>{errors.firstName}</div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-2">Last Name</label>
+              <Input
+                name="lastName"
+                value={form.lastName}
+                onChange={handleChange}
+                placeholder="Last name"
+                className="w-full"
+              />
+              {errors.lastName && (
+                <div style={{ color: "red" }}>{errors.lastName}</div>
+              )}
+            </div>
           </div>
         )}
 

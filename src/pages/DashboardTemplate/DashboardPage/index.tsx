@@ -1,6 +1,9 @@
+import { createUrlForUser } from "@/api/requests/url";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import type { User } from "@/types/user";
+import { useMutation } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import React, { useState } from "react";
 
@@ -9,13 +12,29 @@ const DashboardPage = () => {
   const [shortUrl, setShortUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [customAlias, setCustomAlias] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const storedUser: User = JSON.parse(localStorage.getItem("user") ?? "null");
+
+  const { mutateAsync } = useMutation({
+    mutationFn: () => createUrlForUser(url, customAlias),
+
+    onSuccess: (res) => {
+      setShortUrl(res?.shortUrl ?? "");
+    },
+  });
 
   const handleShorten = (e: React.FormEvent) => {
     e.preventDefault();
-    if (url) {
-      const alias = customAlias || Math.random().toString(36).substring(7);
-      setShortUrl(`linkzap.co/${alias}`);
+    setErrorMessage("");
+    if (customAlias.length !== 0 && customAlias.length !== 6) {
+      setErrorMessage(
+        `Custom alias must be 6 characters long, you entered ${customAlias.length} characters`
+      );
+      return;
     }
+    if (!url) return;
+
+    mutateAsync();
   };
 
   const handleCopy = () => {
@@ -24,6 +43,7 @@ const DashboardPage = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  console.log(shortUrl);
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-8">
@@ -51,21 +71,21 @@ const DashboardPage = () => {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-3">
-              Custom Alias (Optional)
-            </label>
-            <Input
-              type="text"
-              placeholder="my-link"
-              value={customAlias}
-              onChange={(e) => setCustomAlias(e.target.value)}
-              className="w-full h-12"
-            />
-            <p className="text-xs text-muted-foreground mt-2">
-              Leave empty for auto-generated alias
-            </p>
-          </div>
+          {storedUser && (
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-3">
+                Custom Alias (Optional)
+              </label>
+              <Input
+                type="text"
+                placeholder="my-link"
+                value={customAlias}
+                onChange={(e) => setCustomAlias(e.target.value)}
+                className="w-full h-12"
+              />
+              <p className="text-xs mt-2 text-red-500">{errorMessage}</p>
+            </div>
+          )}
 
           <Button
             type="submit"
@@ -107,48 +127,6 @@ const DashboardPage = () => {
           </div>
         </Card>
       )}
-
-      {/* Recent Links */}
-      <div className="mt-12">
-        <h2 className="text-xl font-bold text-foreground mb-4">Recent Links</h2>
-        <Card className="border border-border">
-          <div className="divide-y divide-border">
-            {[
-              {
-                short: "linkzap.co/proj1",
-                long: "https://github.com/my-project",
-                clicks: 42,
-              },
-              {
-                short: "linkzap.co/web",
-                long: "https://mywebsite.com/about",
-                clicks: 128,
-              },
-            ].map((link, i) => (
-              <div key={i} className="p-4 hover:bg-muted/30 transition-colors">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-mono font-bold text-accent">
-                      {link.short}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1 truncate max-w-md">
-                      {link.long}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className="text-sm font-bold text-foreground">
-                      {link.clicks} clicks
-                    </span>
-                    <Button size="sm" variant="outline">
-                      Edit
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
     </div>
   );
 };

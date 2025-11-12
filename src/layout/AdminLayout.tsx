@@ -1,9 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 
 const AdminLayout = () => {
-  const [activeNav, setActiveNav] = useState("analytics");
+  const location = useLocation();
+  const currentPath =
+    location.pathname.split("/")[2] == "analytics" ? "analytics" : "users";
+  const [activeNav, setActiveNav] = useState(`${currentPath}`);
 
   const navItems = [
     { id: "analytics", label: "📊 Analytics", href: "/admin/analytics" },
@@ -63,7 +66,9 @@ const AdminLayout = () => {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 p-6"><Outlet/></main>
+        <main className="flex-1 p-6">
+          <Outlet />
+        </main>
       </div>
     </div>
   );

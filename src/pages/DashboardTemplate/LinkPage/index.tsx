@@ -1,96 +1,62 @@
+// ...existing code...
+import { getAllUrls } from "@/api/requests/url";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { BarChart3, Check, Copy, Edit2, Search, Trash2 } from "lucide-react";
-import { useState } from "react";
+import type { User } from "@/types/user";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Copy, Search } from "lucide-react";
+import { useState, useMemo } from "react";
+// ...existing code...
 
 const LinkPage = () => {
-  const [links, setLinks] = useState([
-    {
-      id: 1,
-      short: "linkzap.co/proj1",
-      long: "https://github.com/my-project",
-      clicks: 42,
-      created: "Dec 15, 2024",
-      active: true,
-      category: "Projects",
-    },
-    {
-      id: 2,
-      short: "linkzap.co/web",
-      long: "https://mywebsite.com/about",
-      clicks: 128,
-      created: "Dec 10, 2024",
-      active: true,
-      category: "Personal",
-    },
-    {
-      id: 3,
-      short: "linkzap.co/sale",
-      long: "https://mystore.com/holiday-sale",
-      clicks: 234,
-      created: "Dec 1, 2024",
-      active: false,
-      category: "Marketing",
-    },
-    {
-      id: 4,
-      short: "linkzap.co/docs",
-      long: "https://documentation.example.com",
-      clicks: 89,
-      created: "Nov 28, 2024",
-      active: true,
-      category: "Documentation",
-    },
-  ]);
+  const storedUser: User = JSON.parse(localStorage.getItem("user") ?? "null");
+  const { data } = useQuery({
+    queryKey: ["links"],
+    queryFn: () => getAllUrls(1, undefined, storedUser.userId),
+  })
+
+  // normalize raw api data and ensure createdAt is a Date
+  const allLinks = useMemo(() => {
+    const raw = data?.links || [];
+    return raw.map((l) => ({
+      ...l,
+      createdAt: l.createdAt ? new Date(l.createdAt) : new Date(0),
+    }));
+  }, [data]);
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterStatus, setFilterStatus] = useState("all");
   const [sortBy, setSortBy] = useState("created");
-  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedLinks, setSelectedLinks] = useState<Set<number>>(new Set());
 
-  // Filter and search logic
-  const filteredLinks = links
-    .filter((link) => {
-      const matchesSearch =
-        link.short.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        link.long.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesStatus =
-        filterStatus === "all" ||
-        (filterStatus === "active" && link.active) ||
-        (filterStatus === "inactive" && !link.active);
-      return matchesSearch && matchesStatus;
-    })
-    .sort((a, b) => {
-      if (sortBy === "clicks") return b.clicks - a.clicks;
-      if (sortBy === "created")
-        return new Date(b.created).getTime() - new Date(a.created).getTime();
-      return 0;
-    });
+  // filtered + sorted view based on searchTerm and sortBy
+  const displayLinks = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    let filtered = allLinks;
+    if (term) {
+      filtered = filtered.filter((link) => {
+        const short = (link.shortCode || "").toString().toLowerCase();
+        const original = (link.originalUrl || "").toString().toLowerCase();
+        return short.includes(term) || original.includes(term);
+      });
+    }
 
-  const totalClicks = links.reduce((sum, link) => sum + link.clicks, 0);
-  const avgClicks = Math.round(totalClicks / links.length);
-  const totalActive = links.filter((link) => link.active).length;
+    if (sortBy === "created") {
+      return filtered.slice().sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    }
 
-  const handleCopy = (short: string, id: number) => {
-    navigator.clipboard.writeText(short);
+    if (sortBy === "clicks") {
+      return filtered.slice().sort((a, b) => (b.clickCount || 0) - (a.clickCount || 0));
+    }
+
+    return filtered;
+  }, [allLinks, searchTerm, sortBy]);
+
+  const handleCopy = (short: string, id: string) => {
+    navigator.clipboard.writeText(`https://localhost:5001/Url/${short}`);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleToggleSelect = (id: number) => {
-    const newSelected = new Set(selectedLinks);
-    if (newSelected.has(id)) {
-      newSelected.delete(id);
-    } else {
-      newSelected.add(id);
-    }
-    setSelectedLinks(newSelected);
-  };
-
-  const handleDeleteLink = (id: number) => {
-    setLinks(links.filter((link) => link.id !== id));
   };
 
   return (
@@ -106,10 +72,8 @@ const LinkPage = () => {
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         {[
-          { label: "Total Links", value: links.length.toString() },
-          { label: "Total Clicks", value: totalClicks.toString() },
-          { label: "Avg Clicks/Link", value: avgClicks.toString() },
-          { label: "Active Links", value: totalActive.toString() },
+          { label: "Total Links", value: allLinks.length.toString() },
+          { label: "Total Clicks", value: allLinks.reduce((total: number, link) => total + (link.clickCount || 0), 0).toString() },
         ].map((stat, i) => (
           <Card key={i} className="p-4 border border-border bg-card">
             <p className="text-xs text-muted-foreground uppercase font-semibold mb-2">
@@ -132,15 +96,6 @@ const LinkPage = () => {
             />
           </div>
           <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors"
-          >
-            <option value="all">All Links</option>
-            <option value="active">Active Only</option>
-            <option value="inactive">Inactive Only</option>
-          </select>
-          <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
             className="px-4 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted transition-colors"
@@ -157,25 +112,6 @@ const LinkPage = () => {
           <table className="w-full">
             <thead className="bg-muted/50 border-b border-border">
               <tr>
-                <th className="px-6 py-3 text-left">
-                  <input
-                    type="checkbox"
-                    checked={
-                      selectedLinks.size === filteredLinks.length &&
-                      filteredLinks.length > 0
-                    }
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedLinks(
-                          new Set(filteredLinks.map((l) => l.id))
-                        );
-                      } else {
-                        setSelectedLinks(new Set());
-                      }
-                    }}
-                    className="rounded border border-border"
-                  />
-                </th>
                 <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground">
                   Short Link
                 </th>
@@ -191,38 +127,27 @@ const LinkPage = () => {
                 <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground">
                   Created
                 </th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-muted-foreground">
-                  Actions
-                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredLinks.length > 0 ? (
-                filteredLinks.map((link) => (
+              {displayLinks.length > 0 ? (
+                displayLinks.map((link) => (
                   <tr
-                    key={link.id}
+                    key={link.shortCode}
                     className="hover:bg-muted/30 transition-colors"
                   >
                     <td className="px-6 py-4">
-                      <input
-                        type="checkbox"
-                        checked={selectedLinks.has(link.id)}
-                        onChange={() => handleToggleSelect(link.id)}
-                        className="rounded border border-border"
-                      />
-                    </td>
-                    <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <p className="font-mono font-bold text-accent text-sm">
-                          {link.short}
+                          {link.shortCode}
                         </p>
                         <Button
                           size="sm"
                           variant="ghost"
                           className="h-6 w-6 p-0"
-                          onClick={() => handleCopy(link.short, link.id)}
+                          onClick={() => handleCopy(link.shortCode, link.shortCode)}
                         >
-                          {copiedId === link.id ? (
+                          {copiedId === link.shortCode ? (
                             <Check className="w-4 h-4 text-green-500" />
                           ) : (
                             <Copy className="w-4 h-4" />
@@ -233,55 +158,25 @@ const LinkPage = () => {
                     <td className="px-6 py-4">
                       <p
                         className="text-sm text-muted-foreground truncate max-w-md"
-                        title={link.long}
+                        title={link.originalUrl}
                       >
-                        {link.long}
+                        {link.originalUrl}
                       </p>
                     </td>
                     <td className="px-6 py-4 text-center">
                       <span className="inline-block px-3 py-1 rounded-full bg-primary/10 text-primary font-bold text-sm">
-                        {link.clicks}
+                        {link.clickCount}
                       </span>
                     </td>
                     <td className="px-6 py-4">
                       <span
-                        className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${
-                          link.active
-                            ? "bg-green-500/10 text-green-600"
-                            : "bg-muted text-muted-foreground"
-                        }`}
+                        className={`inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-500/10 text-green-600`}
                       >
-                        {link.active ? "Active" : "Inactive"}
+                        Active
                       </span>
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {link.created}
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 w-8 p-0 bg-transparent"
-                        >
-                          <BarChart3 className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 w-8 p-0 bg-transparent"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 w-8 p-0 text-destructive bg-transparent hover:bg-destructive/10"
-                          onClick={() => handleDeleteLink(link.id)}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
+                      {link.createdAt instanceof Date ? link.createdAt.toLocaleString() : new Date(link.createdAt).toLocaleString()}
                     </td>
                   </tr>
                 ))
@@ -320,3 +215,4 @@ const LinkPage = () => {
 };
 
 export default LinkPage;
+// ...existing code...
